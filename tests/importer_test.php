@@ -263,7 +263,13 @@ final class importer_test extends \advanced_testcase {
         $context = \context_module::instance($cm->id);
         $chapter = $DB->get_record('book_chapters', ['bookid' => $cm->instance]);
         $text = file_rewrite_pluginfile_urls(
-            $chapter->content, 'pluginfile.php', $context->id, 'mod_book', 'chapter', $chapter->id);
+            $chapter->content,
+            'pluginfile.php',
+            $context->id,
+            'mod_book',
+            'chapter',
+            $chapter->id,
+        );
         $html = format_text($text, $chapter->contentformat, ['noclean' => true, 'context' => $context]);
         $this->assertSame(1, substr_count($html, '<iframe'));
 
