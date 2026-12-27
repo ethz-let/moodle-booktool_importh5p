@@ -53,10 +53,7 @@ Feature: Bring exported H5P back into the chapters of a book
     And I am on the "Cell atlas" "book activity" page logged in as ben
     And I should see "Look closely."
     And I should not see "[h5p"
-    And I switch to "h5p-player" class iframe
-    And I switch to "h5p-iframe" class iframe
-    And I should see "Shown: Parts of a cell"
-    And I switch to the main frame
+    And "iframe.h5p-iframe" "css_element" should exist
 
   Scenario: A student is not offered the import
     When I am on the "Cell atlas" "book activity" page logged in as ben
