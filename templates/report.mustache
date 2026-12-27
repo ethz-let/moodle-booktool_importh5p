@@ -1,0 +1,124 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template booktool_importh5p/report
+
+    Dry run or result of an import.
+
+    Context variables required for this template:
+    * dryrun - whether nothing was changed yet
+    * figures - name and value of the numbers above the list
+    * warnings - texts about the whole run
+    * rows - one entry for each place in the book
+    * types - content types that are not installed
+    * unused - files that no chapter asks for
+    * action, fields - form that starts the import
+
+    Example context (json):
+    {
+        "dryrun": true,
+        "figures": [{"name": "Places found", "value": 2}, {"name": "Can be imported", "value": 1}],
+        "warnings": ["The embed codes come from books.example.org/biology."],
+        "hasrows": true,
+        "rows": [
+            {
+                "first": true, "good": true, "url": "https://example.org/a", "chapter": "Cells", "h5p": "42",
+                "title": "Parts of a cell", "type": "H5P.Blanks 1.14", "label": "Ready", "detail": ""
+            },
+            {
+                "first": false, "good": false, "url": "https://example.org/a", "chapter": "Cells", "h5p": "43",
+                "title": "", "type": "", "label": "File is missing", "detail": ""
+            }
+        ],
+        "hastypes": true,
+        "types": ["H5P.Timeline 1.1"],
+        "hasunused": true,
+        "unused": ["quiz-7.h5p"],
+        "action": "https://example.org/import",
+        "fields": [{"name": "import", "value": "1"}],
+        "canimport": true,
+        "ready": 1,
+        "backurl": "https://example.org/back",
+        "bookurl": "https://example.org/book"
+    }
+}}
+<div class="booktool-importh5p">
+    <h3>{{#dryrun}}{{#str}}dryrun:title, booktool_importh5p{{/str}}{{/dryrun}}{{^dryrun}}{{#str}}result:title, booktool_importh5p{{/str}}{{/dryrun}}</h3>
+    <dl class="importh5p-figures">
+        {{#figures}}
+            <div>
+                <dt>{{name}}</dt>
+                <dd>{{value}}</dd>
+            </div>
+        {{/figures}}
+    </dl>
+    {{#warnings}}
+        <div class="alert alert-warning">{{.}}</div>
+    {{/warnings}}
+    {{#hasrows}}
+        <div class="table-responsive position-relative">
+            <table class="table importh5p-places">
+                <thead>
+                    <tr>
+                        <th scope="col">{{#str}}chapter, booktool_importh5p{{/str}}</th>
+                        <th scope="col">{{#str}}number, booktool_importh5p{{/str}}</th>
+                        <th scope="col">{{#str}}content, booktool_importh5p{{/str}}</th>
+                        <th scope="col">{{#str}}state, booktool_importh5p{{/str}}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#rows}}
+                        <tr>
+                            <td>{{#first}}<a href="{{url}}">{{chapter}}</a>{{/first}}</td>
+                            <td>{{h5p}}</td>
+                            <td>{{title}}<div class="small">{{type}}</div></td>
+                            <td>
+                                <strong class="{{^good}}importh5p-open{{/good}}">{{label}}</strong>
+                                <div class="small">{{detail}}</div>
+                            </td>
+                        </tr>
+                    {{/rows}}
+                </tbody>
+            </table>
+        </div>
+    {{/hasrows}}
+    {{^hasrows}}
+        <p>{{#str}}noplaces, booktool_importh5p{{/str}}</p>
+    {{/hasrows}}
+    {{#hastypes}}
+        <h4>{{#str}}missingtypes, booktool_importh5p{{/str}}</h4>
+        <ul>{{#types}}<li>{{.}}</li>{{/types}}</ul>
+        <p>{{#str}}missingtypes_desc, booktool_importh5p{{/str}}</p>
+    {{/hastypes}}
+    {{#hasunused}}
+        <details>
+            <summary>{{#str}}unused, booktool_importh5p{{/str}}</summary>
+            <p>{{#str}}unused_desc, booktool_importh5p{{/str}}</p>
+            <ul>{{#unused}}<li>{{.}}</li>{{/unused}}</ul>
+        </details>
+    {{/hasunused}}
+    <div class="importh5p-actions">
+        {{#canimport}}
+            <form action="{{action}}" method="post">
+                {{#fields}}<input type="hidden" name="{{name}}" value="{{value}}">{{/fields}}
+                <button type="submit" class="btn btn-primary">{{#str}}import, booktool_importh5p, {{ready}}{{/str}}</button>
+            </form>
+        {{/canimport}}
+        {{#dryrun}}<a class="btn btn-secondary" href="{{backurl}}">{{#str}}back, booktool_importh5p{{/str}}</a>{{/dryrun}}
+        {{^dryrun}}<a class="btn btn-primary" href="{{bookurl}}">{{#str}}tobook, booktool_importh5p{{/str}}</a>{{/dryrun}}
+    </div>
+</div>

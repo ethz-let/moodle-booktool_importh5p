@@ -1,0 +1,9 @@
+{
+    "name": "ethz-let/moodle-booktool_importh5p",
+    "description": "Import H5P from a Pressbooks or WordPress export into the chapters of a Moodle book.",
+    "type": "moodle-booktool",
+    "license": "GPL-3.0-or-later",
+    "require": {
+        "php": ">=8.1"
+    }
+}
