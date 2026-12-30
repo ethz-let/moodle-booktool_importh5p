@@ -35,6 +35,7 @@ class plan {
      * @param string[] $missingtypes content types that are not installed
      * @param string[] $warnings texts about the whole run
      * @param string $fingerprint changes when book, package, rights or choices change
+     * @param int[] $earlier number of files of the package that each chapter had before, by chapter in the order of the book
      */
     public function __construct(
         /** @var target book and choices */
@@ -45,13 +46,29 @@ class plan {
         public readonly array $places,
         /** @var item[] files that no chapter asks for */
         public readonly array $unused,
-        /** @var string[] content types that are not installed */
-        public readonly array $missingtypes,
+        /** @var string[] content types that are not installed, shorter after an import that installed some */
+        public array $missingtypes,
         /** @var string[] texts about the whole run */
         public readonly array $warnings,
         /** @var string changes when book, package, rights or choices change */
         public readonly string $fingerprint,
+        /** @var int[] number of files of the package that each chapter had before, by chapter in the order of the book */
+        public readonly array $earlier = [],
     ) {
+    }
+
+    /**
+     * The first chapter that still has something to import.
+     *
+     * @return int|null id of the chapter
+     */
+    public function next(): ?int {
+        foreach ($this->places as $place) {
+            if ($place->status->usable()) {
+                return $place->chapterid;
+            }
+        }
+        return null;
     }
 
     /**

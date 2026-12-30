@@ -26,8 +26,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'booktool_importh5p';
-$plugin->version = 2026122700;
+$plugin->version = 2026123000;
 $plugin->requires = 2024100700;
 $plugin->supported = [405, 503];
 $plugin->maturity = MATURITY_BETA;
-$plugin->release = '0.9.0';
+$plugin->release = '0.9.1';

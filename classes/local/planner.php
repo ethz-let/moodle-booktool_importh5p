@@ -35,7 +35,7 @@ class planner {
     private array $byslug = [];
     /** @var bool whether this person may install content types */
     private bool $mayinstall;
-    /** @var string[] hashes of the files the content bank has */
+    /** @var int[] contents of the content bank by hash of their file */
     private array $inbank = [];
 
     /**
@@ -70,8 +70,17 @@ class planner {
         $libraries->close();
         $this->mayinstall = has_capability('moodle/h5p:updatelibraries', $target->filecontext());
         if ($target->storage === target::BANK) {
-            $this->inbank = array_keys(bank::files($target->coursecontext));
+            $this->inbank = bank::files($target->coursecontext, array_filter(array_column($package->items, 'hash')));
         }
+    }
+
+    /**
+     * Files of the package that the content bank has already.
+     *
+     * @return int[] id of the content by hash of its file
+     */
+    public function inbank(): array {
+        return $this->inbank;
     }
 
     /**
@@ -88,6 +97,7 @@ class planner {
             $sources[$marker->source] = $marker->source;
         }
         unset($sources['']);
+        $shown = $this->shown();
         $places = [];
         foreach ($found as $chapterid => $markers) {
             foreach ($markers as $marker) {
@@ -98,10 +108,11 @@ class planner {
             $this->target,
             $chapters,
             $places,
-            $this->unused($places),
+            $this->unused($places, $shown),
             $this->missing($places),
             $this->warnings($places, $sources),
             $this->fingerprint($chapters, $places),
+            $this->earlier($chapters, $shown),
         );
     }
 
@@ -148,7 +159,7 @@ class planner {
      */
     private function check(place $place): place {
         $item = $place->item;
-        $place->inbank = in_array($item->hash, $this->inbank, true);
+        $place->inbank = isset($this->inbank[$item->hash]);
         if ($item->problem) {
             $place->status = status::INVALID;
             $place->detail = get_string($item->problem, 'booktool_importh5p');
@@ -174,27 +185,83 @@ class planner {
      * @return string[]
      */
     private function absent(item $item): array {
-        return array_values(array_filter($item->needs, fn(string $name): bool => !isset($this->types[$name])));
+        return $this->still_missing($item->needs);
     }
 
     /**
-     * Files that no place asks for.
+     * Files that no place asks for and that no chapter shows already.
      *
      * @param place[] $places all places
+     * @param bool[][] $used chapters that show a file, by hash
      * @return item[]
      */
-    private function unused(array $places): array {
-        $used = [];
+    private function unused(array $places, array $used): array {
         foreach ($places as $place) {
             if ($place->item) {
-                $used[$place->item->hash] = true;
-                $used['id' . $place->item->id] = true;
+                $used[$place->item->hash] = [];
+                $used['id' . $place->item->id] = [];
             }
         }
         return array_values(array_filter(
             $this->package->items,
             fn(item $item): bool => !isset($used[$item->hash]) && !($item->id && isset($used['id' . $item->id])),
         ));
+    }
+
+    /**
+     * Files that the chapters have already, as copies or as references to the content bank.
+     *
+     * @return bool[][] ids of the chapters as keys, by hash
+     */
+    private function shown(): array {
+        global $DB;
+        $rows = $DB->get_records_sql(
+            "SELECT f.id, f.contenthash, f.itemid, r.reference
+               FROM {files} f
+          LEFT JOIN {files_reference} r ON r.id = f.referencefileid
+              WHERE f.contextid = :context AND f.component = 'mod_book' AND f.filearea = 'chapter' AND f.filename <> '.'",
+            ['context' => $this->target->context->id],
+        );
+        $hashes = [];
+        $contents = [];
+        // On the command line nothing else has loaded this class yet.
+        $storage = get_file_storage();
+        foreach ($rows as $row) {
+            // Moodle does not keep the hash of a file with its references.
+            $source = $row->reference === null ? [] : $storage::unpack_reference($row->reference);
+            if (($source['component'] ?? '') === 'contentbank') {
+                $contents[(int) $source['itemid']][(int) $row->itemid] = true;
+            } else {
+                $hashes[$row->contenthash][(int) $row->itemid] = true;
+            }
+        }
+        foreach (array_chunk(array_keys($contents), 1000) as $ids) {
+            [$insql, $params] = $DB->get_in_or_equal($ids);
+            $select = "component = 'contentbank' AND filearea = 'public' AND filename <> '.' AND itemid $insql";
+            foreach ($DB->get_records_select('files', $select, $params, '', 'id, contenthash, itemid') as $row) {
+                $hashes[$row->contenthash] = ($hashes[$row->contenthash] ?? []) + $contents[(int) $row->itemid];
+            }
+        }
+        return $hashes;
+    }
+
+    /**
+     * How far an earlier import came. The chapters themselves tell it, so it is right after a crash as well.
+     *
+     * @param \stdClass[] $chapters all chapters
+     * @param bool[][] $shown chapters that show a file, by hash
+     * @return int[] number of files by chapter
+     */
+    private function earlier(array $chapters, array $shown): array {
+        $counts = array_fill_keys(array_keys($chapters), 0);
+        foreach (array_unique(array_filter(array_column($this->package->items, 'hash'))) as $hash) {
+            foreach (array_keys($shown[$hash] ?? []) as $chapterid) {
+                if (isset($counts[$chapterid])) {
+                    $counts[$chapterid]++;
+                }
+            }
+        }
+        return array_filter($counts);
     }
 
     /**
@@ -213,6 +280,16 @@ class planner {
         $missing = array_unique($missing);
         sort($missing);
         return $missing;
+    }
+
+    /**
+     * Those of some content types that Moodle does not have.
+     *
+     * @param string[] $names content types as "name major.minor"
+     * @return string[]
+     */
+    public function still_missing(array $names): array {
+        return array_values(array_filter($names, fn(string $name): bool => !isset($this->types[$name])));
     }
 
     /**

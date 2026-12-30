@@ -20,10 +20,13 @@
     Dry run or result of an import.
 
     Context variables required for this template:
-    * dryrun - whether nothing was changed yet
+    * dryrun, paused, result - one of them: nothing was changed yet, a step has ended and others follow, or all is done
+    * notes - how far an earlier import came and where the next one goes on
+    * large, cmid - whether to recommend the command line, and the number it needs
     * figures - name and value of the numbers above the list
     * warnings - texts about the whole run
     * rows - one entry for each place in the book
+    * nothingleft - whether an earlier import has filled all places
     * types - content types that are not installed
     * unused - files that no chapter asks for
     * action, fields - form that starts the import
@@ -31,9 +34,15 @@
     Example context (json):
     {
         "dryrun": true,
+        "paused": false,
+        "result": false,
+        "notes": ["16 H5P of this ZIP file are in 8 chapters already.", "The import goes on with the chapter: Tissue"],
+        "large": true,
+        "cmid": 42,
         "figures": [{"name": "Places found", "value": 2}, {"name": "Can be imported", "value": 1}],
         "warnings": ["The embed codes come from books.example.org/biology."],
         "hasrows": true,
+        "nothingleft": false,
         "rows": [
             {
                 "first": true, "good": true, "url": "https://example.org/a", "chapter": "Cells", "h5p": "42",
@@ -57,7 +66,7 @@
     }
 }}
 <div class="booktool-importh5p">
-    <h3>{{#dryrun}}{{#str}}dryrun:title, booktool_importh5p{{/str}}{{/dryrun}}{{^dryrun}}{{#str}}result:title, booktool_importh5p{{/str}}{{/dryrun}}</h3>
+    <h3>{{#dryrun}}{{#str}}dryrun:title, booktool_importh5p{{/str}}{{/dryrun}}{{#paused}}{{#str}}paused:title, booktool_importh5p{{/str}}{{/paused}}{{#result}}{{#str}}result:title, booktool_importh5p{{/str}}{{/result}}</h3>
     <dl class="importh5p-figures">
         {{#figures}}
             <div>
@@ -66,9 +75,29 @@
             </div>
         {{/figures}}
     </dl>
+    {{#paused}}
+        <div class="alert alert-info">{{#str}}paused, booktool_importh5p{{/str}}</div>
+    {{/paused}}
+    {{#notes}}
+        <p>{{.}}</p>
+    {{/notes}}
     {{#warnings}}
         <div class="alert alert-warning">{{.}}</div>
     {{/warnings}}
+    {{#large}}
+        <p>{{#str}}large, booktool_importh5p, {{cmid}}{{/str}}</p>
+    {{/large}}
+    <div class="importh5p-actions">
+        {{#canimport}}
+            <form action="{{action}}" method="post">
+                {{#fields}}<input type="hidden" name="{{name}}" value="{{value}}">{{/fields}}
+                <button type="submit" class="btn btn-primary">{{#paused}}{{#str}}continue, booktool_importh5p, {{ready}}{{/str}}{{/paused}}{{^paused}}{{#str}}import, booktool_importh5p, {{ready}}{{/str}}{{/paused}}</button>
+            </form>
+        {{/canimport}}
+        {{#dryrun}}<a class="btn btn-secondary" href="{{backurl}}">{{#str}}back, booktool_importh5p{{/str}}</a>{{/dryrun}}
+        {{#paused}}<a class="btn btn-secondary" href="{{bookurl}}">{{#str}}tobook, booktool_importh5p{{/str}}</a>{{/paused}}
+        {{#result}}<a class="btn btn-primary" href="{{bookurl}}">{{#str}}tobook, booktool_importh5p{{/str}}</a>{{/result}}
+    </div>
     {{#hasrows}}
         <div class="table-responsive position-relative">
             <table class="table importh5p-places">
@@ -97,7 +126,7 @@
         </div>
     {{/hasrows}}
     {{^hasrows}}
-        <p>{{#str}}noplaces, booktool_importh5p{{/str}}</p>
+        <p>{{#nothingleft}}{{#str}}nothingleft, booktool_importh5p{{/str}}{{/nothingleft}}{{^nothingleft}}{{#str}}noplaces, booktool_importh5p{{/str}}{{/nothingleft}}</p>
     {{/hasrows}}
     {{#hastypes}}
         <h4>{{#str}}missingtypes, booktool_importh5p{{/str}}</h4>
@@ -111,14 +140,4 @@
             <ul>{{#unused}}<li>{{.}}</li>{{/unused}}</ul>
         </details>
     {{/hasunused}}
-    <div class="importh5p-actions">
-        {{#canimport}}
-            <form action="{{action}}" method="post">
-                {{#fields}}<input type="hidden" name="{{name}}" value="{{value}}">{{/fields}}
-                <button type="submit" class="btn btn-primary">{{#str}}import, booktool_importh5p, {{ready}}{{/str}}</button>
-            </form>
-        {{/canimport}}
-        {{#dryrun}}<a class="btn btn-secondary" href="{{backurl}}">{{#str}}back, booktool_importh5p{{/str}}</a>{{/dryrun}}
-        {{^dryrun}}<a class="btn btn-primary" href="{{bookurl}}">{{#str}}tobook, booktool_importh5p{{/str}}</a>{{/dryrun}}
-    </div>
 </div>

@@ -54,38 +54,48 @@ class importer {
      *
      * @param string $fingerprint fingerprint of the plan the person agreed to
      * @param \Closure|null $progress called with the number of finished places and the number of all
+     * @param int $seconds no new chapter is started after this time, 0 for no limit. At least one chapter is always done
      * @return plan plan with the results, or null when something has changed since the dry run
      */
-    public function run(string $fingerprint, ?\Closure $progress = null): ?plan {
-        global $DB;
+    public function run(string $fingerprint, ?\Closure $progress = null, int $seconds = 0): ?plan {
+        global $DB, $SESSION;
         $cm = $this->target->cm;
+        $messages = $SESSION->core_h5p_messages ?? null;
         $lock = \core\lock\lock_config::get_lock_factory('booktool_importh5p')->get_lock('book' . $cm->instance, 10);
         if (!$lock) {
             throw new \moodle_exception('error:locked', 'booktool_importh5p');
         }
         $changed = false;
         try {
-            $plan = (new planner($this->package, $this->target))->plan();
+            $planner = new planner($this->package, $this->target);
+            $plan = $planner->plan();
             if (!hash_equals($plan->fingerprint, $fingerprint)) {
                 return null;
             }
-            if ($this->target->storage === target::BANK) {
-                $this->stored = array_map(fn(int $id): \stored_file => bank::file($id), bank::files($this->target->coursecontext));
-            }
+            $this->stored = array_map(fn(int $id): \stored_file => bank::file($id), $planner->inbank());
             $count = 0;
+            $all = $plan->ready();
+            $end = time() + $seconds;
             foreach ($plan->chapters as $chapter) {
                 $places = array_filter(
                     $plan->places,
                     fn(place $place): bool => $place->chapterid === (int) $chapter->id && $place->status->usable(),
                 );
+                // Only after a change, or a step with nothing but refused files would be repeated for ever.
+                if ($places && $seconds && $changed && time() >= $end) {
+                    break;
+                }
                 if ($places) {
                     \core_php_time_limit::raise(600);
                     $changed = $this->fill($chapter, $places) || $changed;
                     $count += count($places);
                     if ($progress) {
-                        $progress($count, $plan->ready() + $plan->done());
+                        $progress($count, $all);
                     }
                 }
+            }
+            if ($plan->missingtypes) {
+                $plan->missingtypes = (new planner($this->package, $this->target))->still_missing($plan->missingtypes);
             }
             return $plan;
         } finally {
@@ -94,6 +104,11 @@ class importer {
             }
             $this->clean();
             $lock->release();
+            // Moodle collects what it says about a file here. It would appear on the next H5P page of this person.
+            unset($SESSION->core_h5p_messages);
+            if ($messages !== null) {
+                $SESSION->core_h5p_messages = $messages;
+            }
         }
     }
 
@@ -113,6 +128,7 @@ class importer {
         if (!$places) {
             return false;
         }
+        $names = [];
         $transaction = $DB->start_delegated_transaction();
         try {
             $current = $DB->get_record('book_chapters', ['id' => $chapter->id]);
@@ -125,6 +141,7 @@ class importer {
             foreach (array_reverse($places) as $place) {
                 $marker = $place->marker;
                 $name = $this->attach($place->item, (int) $chapter->id);
+                $names[$name] = $place->item->hash;
                 $current->content = substr_replace(
                     $current->content,
                     self::html($name, $marker->block),
@@ -144,7 +161,49 @@ class importer {
         }
         $book = $DB->get_record('book', ['id' => $current->bookid], '*', MUST_EXIST);
         \mod_book\event\chapter_updated::create_from_chapter($book, $this->target->context, $current)->trigger();
+        foreach ($names as $name => $hash) {
+            $this->unpack($name, (int) $chapter->id, $hash);
+        }
         return true;
+    }
+
+    /**
+     * Unpacks an H5P now instead of at the first visit.
+     *
+     * When a whole class opens a chapter at once, Moodle unpacks the same H5P for several people, stores it twice and
+     * refuses all but one of those who write its export file. So both steps are done here, while nobody looks at it.
+     *
+     * @param string $filename file of the chapter
+     * @param int $chapterid chapter
+     * @param string $hash hash of the file
+     */
+    private function unpack(string $filename, int $chapterid, string $hash): void {
+        $url = \moodle_url::make_pluginfile_url($this->target->context->id, 'mod_book', 'chapter', $chapterid, '/', $filename);
+        $messages = new \stdClass();
+        $factory = new \core_h5p\factory();
+        // Imports into other books can have the same file, and Moodle does not expect that it is written twice at once.
+        $lock = \core\lock\lock_config::get_lock_factory('booktool_importh5p')->get_lock('file' . $hash, 10);
+        try {
+            [, $id] = \core_h5p\api::create_content_from_pluginfile_url(
+                $url->out(false),
+                new \stdClass(),
+                $factory,
+                $messages,
+                true,
+                true,
+            );
+            if ($id) {
+                $content = $factory->get_core()->loadContent($id);
+                $factory->get_core()->filterParameters($content);
+            }
+        } catch (\Throwable $e) {
+            // The chapter is complete, and Moodle tries again at the first visit.
+            debugging($e->getMessage(), DEBUG_DEVELOPER, $e->getTrace());
+        } finally {
+            if ($lock) {
+                $lock->release();
+            }
+        }
     }
 
     /**
@@ -177,7 +236,7 @@ class importer {
                 } else {
                     $this->stored[$item->hash] = $file;
                 }
-            } catch (\moodle_exception $e) {
+            } catch (\Throwable $e) {
                 debugging($e->getMessage(), DEBUG_DEVELOPER, $e->getTrace());
                 $this->refused[$item->hash] = get_string('failed:refused', 'booktool_importh5p');
             }
@@ -200,7 +259,7 @@ class importer {
         $factory = new \core_h5p\factory();
         if (\core_h5p\api::is_valid_package($file, !$may, false, $factory)) {
             if ($install && $may) {
-                // Without the content, which Moodle unpacks when somebody opens the chapter.
+                // Without the content, which is unpacked once the chapter has the file.
                 \core_h5p\helper::save_h5p(new \core_h5p\factory(), $file, new \stdClass(), false, true);
             }
             return null;

@@ -3,6 +3,10 @@
 This file records changes that affect how the plugin is installed, configured or used,
 or that change an API or the database.
 
+## 0.9.1
+
+No changes to settings, capabilities or the database.
+
 ## 0.9.0
 
 First release. There is nothing to upgrade from. The plugin adds no database tables and

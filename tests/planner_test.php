@@ -17,6 +17,7 @@
 namespace booktool_importh5p;
 
 use booktool_importh5p\local\access;
+use booktool_importh5p\local\bank;
 use booktool_importh5p\local\package;
 use booktool_importh5p\local\plan;
 use booktool_importh5p\local\planner;
@@ -140,12 +141,102 @@ final class planner_test extends \advanced_testcase {
     }
 
     /**
+     * The page starts with the places that need somebody, and keeps the order of the book otherwise.
+     */
+    public function test_report_order(): void {
+        global $PAGE;
+        $plan = $this->plan('[h5p id="1"] [h5p id="8"] [h5p id="1"] [h5p id="9"]', ['1.h5p' => $this->generator->h5p('One')]);
+        $data = (new report($plan))->export_for_template($PAGE->get_renderer('core'));
+        $this->assertSame(['8', '9', '1', '1'], array_column($data['rows'], 'h5p'));
+        $this->assertSame(['1', '8', '1', '9'], array_column((new report($plan))->rows(), 'h5p'));
+    }
+
+    /**
+     * Notices link to their chapter. Those of several chapters and an embed code still belong to one book.
+     */
+    public function test_notices_of_several_chapters(): void {
+        $html = '<iframe src="https://b.example.org/bio/wp-admin/admin-ajax.php?action=h5p_embed&id=1"></iframe>';
+        foreach (['chapter/cells', 'chapter/tissue', 'back-matter/glossary'] as $path) {
+            $html .= '<div class="textbox interactive-content"><p>Excluded: '
+                . "<a href=\"https://b.example.org/bio/$path/#h5p-1\">link</a></p></div>";
+        }
+        $files = ['1.h5p' => $this->generator->h5p('One')];
+        foreach (['', 'https://b.example.org/bio/'] as $source) {
+            $plan = $this->plan($html, $files, $source);
+            $this->assertCount(4, $plan->places);
+            $this->assertSame(4, $plan->ready());
+        }
+    }
+
+    /**
+     * Contents of the bank that are not in the package cost nothing.
+     */
+    public function test_large_content_bank(): void {
+        global $DB, $USER;
+        $cm = $this->generator->book($this->course, ['[h5p id="1"]']);
+        $package = new package($this->generator->zip(['1.h5p' => $this->generator->h5p('One')]));
+        $target = new target($cm);
+        (new planner($package, $target))->plan();
+        $reads = $DB->perf_get_reads();
+        (new planner($package, $target))->plan();
+        $few = $DB->perf_get_reads() - $reads;
+
+        $this->getDataGenerator()->get_plugin_generator('core_contentbank')->generate_contentbank_data(
+            'contenttype_h5p',
+            20,
+            (int) $USER->id,
+            \context_course::instance($this->course->id),
+        );
+        $reads = $DB->perf_get_reads();
+        (new planner($package, $target))->plan();
+        $this->assertLessThanOrEqual($few, $DB->perf_get_reads() - $reads);
+    }
+
+    /**
+     * An unlisted file of somebody else is not used, one of the same person is.
+     */
+    public function test_unlisted_content(): void {
+        global $DB;
+        $context = \context_course::instance($this->course->id);
+        $file = get_file_storage()->create_file_from_string([
+            'contextid' => $context->id, 'component' => 'booktool_importh5p', 'filearea' => 'import', 'itemid' => 0,
+            'filepath' => '/', 'filename' => '1.h5p',
+        ], $this->generator->h5p('One'));
+        bank::add($context, $file, 'One');
+        $DB->set_field('contentbank_content', 'visibility', \core_contentbank\content::VISIBILITY_UNLISTED);
+        $hash = $file->get_contenthash();
+        $this->assertCount(1, bank::files($context, [$hash]));
+        assign_capability('moodle/contentbank:viewunlistedcontent', CAP_PREVENT, $this->role('editingteacher'), $context, true);
+        $this->assertCount(1, bank::files($context, [$hash]));
+        $this->setUser($this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher'));
+        $this->assertSame([], bank::files($context, [$hash]));
+    }
+
+    /**
+     * Id of a role.
+     *
+     * @param string $shortname short name
+     * @return int
+     */
+    private function role(string $shortname): int {
+        global $DB;
+        return (int) $DB->get_field('role', 'id', ['shortname' => $shortname], MUST_EXIST);
+    }
+
+    /**
      * A dry run writes to no table.
      */
     public function test_nothing_is_written(): void {
         global $DB;
         $path = $this->generator->zip(['1.h5p' => $this->generator->h5p('One')]);
         $cm = $this->generator->book($this->course, ['[h5p id="1"]']);
+        // The content bank has the file, but nobody has opened it, so Moodle has not unpacked it yet.
+        $file = get_file_storage()->create_file_from_pathname([
+            'contextid' => \context_course::instance($this->course->id)->id, 'component' => 'booktool_importh5p',
+            'filearea' => 'import', 'itemid' => 0, 'filepath' => '/', 'filename' => '1.h5p',
+        ], (new package($path))->extract((new package($path))->items[0]));
+        bank::add(\context_course::instance($this->course->id), $file, 'One');
+        $DB->delete_records('h5p');
         $writes = $DB->perf_get_writes();
         $plan = (new planner(new package($path), new target($cm)))->plan();
         $this->assertSame($writes, $DB->perf_get_writes());

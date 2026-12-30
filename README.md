@@ -13,8 +13,8 @@ interactive content.
 
 [Background](#background) · [Features](#features) · [Requirements](#requirements) · [Installation](#installation) · [Use](#use) · [Package format](#package-format) · [Quality](#quality) · [Documentation](#documentation)
 
-> **Status:** version 0.9.0 is a pre-release. It is covered by automated tests on Moodle
-> 4.5 and 5.3 and on PostgreSQL and MariaDB. Try it on a copy of your site before you use
+> **Status:** version 0.9.1 is a pre-release. It was tested on Moodle 4.5 and 5.3 with
+> automatic tests and a trial with realistic data. Try it on a copy of your site before you use
 > it on books that matter.
 
 ## Background
@@ -28,6 +28,8 @@ be exported from the old site as a set of `.h5p` files.
 This tool joins the two. It reads the exported `.h5p` files, finds every place in the
 chapters that referred to an H5P, and replaces it with the real H5P stored in Moodle, as
 a placeholder that the standard "Display H5P" filter renders.
+
+![The dry run lists every place and names what needs attention](docs/screenshots/dry-run.png)
 
 ## Features
 
@@ -48,6 +50,8 @@ a placeholder that the standard "Display H5P" filter renders.
   still runs.
 - **Safe to repeat.** Running the import again imports only what is still open; a place
   that was already done is left alone, and an H5P already in the content bank is reused.
+- **Goes on where it stopped.** The page imports in steps of about 20 seconds. After each
+  step, and after an interruption, it shows what is done and with which chapter it goes on.
 - **A command line importer** for bulk migrations, with text, CSV or JSON output and a
   separate switch to actually run.
 
@@ -82,17 +86,30 @@ Then visit Site administration and complete the upgrade, or run
 4. If it looks right, choose the storage and start the import. Open the book to check the
    H5P.
 
+A large book needs several steps, with a button to go on after each of them. If the browser
+is closed or the server stops, nothing is lost: start again with the same ZIP, and only what
+is left is imported.
+
+![After a step the page shows where the import goes on](docs/screenshots/continue.png)
+
 The importer never changes a chapter that is not what the report showed you: if the book
 was edited between the dry run and the import, nothing is written and you are asked to run
 the dry run again.
 
-### Command line
+### Page or command line
+
+| Use the page | Use the command line |
+|---|---|
+| One book, up to about 200 places | Larger books, or many books at once |
+| The ZIP can be uploaded | The ZIP is larger than the upload limit of the site |
+| A teacher does it | An administrator with access to the server does it |
 
     php mod/book/tool/importh5p/cli/import.php --cmid=123 --package=/path/to/export.zip
 
-Add `--execute` to perform the import; without it the command only reports. Use
-`--storage=bank|chapter`, `--format=text|csv|json`, and `--books=` with a comma-separated
-list of course module ids to process several books at once.
+Add `--execute` to perform the import; without it the command only reports. `--storage`
+is `bank` or `chapter`, `--format` is `text`, `csv` or `json`, and `--user` imports with the
+rights of that person. For many books, `--books` takes a CSV file with one line per book:
+`cmid,package,source`. The number of a book is shown on its import page.
 
 ## Package format
 
@@ -111,20 +128,19 @@ A short guide for the person who exports from the source system is in
 
 ## Quality
 
-Numbers below are from a complete, green run of version 0.9.0. Browser tests and a
-trial on a real site at scale are run as part of the release and are added here when they
-are complete for this version.
-
-| What | How much (version 0.9.0) |
+| What | How much (version 0.9.1) |
 |---|---|
-| Unit tests | 51 tests, 141 assertions, green on Moodle 4.5 (PHP 8.3, MariaDB) and Moodle 5.3 (PHP 8.3, PostgreSQL) |
-| Static analysis | `phplint`, `phpcs --max-warnings 0`, `phpdoc --max-warnings 0`, `validate`, `savepoints` and `mustache` clean on Moodle 4.5 and 5.3 |
-| Security and capability review | Whole-plugin review of access control, input cleaning, output escaping, CSRF and file handling; see `docs/TEST_PLAN.md` |
+| Unit tests | 60 tests, 181 checks, on Moodle 4.5 (MariaDB) and Moodle 5.3 (PostgreSQL), PHP 8.3 |
+| Browser tests | 4 scenarios, 61 steps in Chrome on Moodle 4.5 and 5.3, one of them for accessibility |
+| Trial with realistic data | Books with 40 chapters and 120 places, 110 H5P files of 8 content types, 100 MB; every role, both ways to store files, backup and restore |
+| Large book | 200 chapters, 1,600 places, 1,000 files: 45 to 47 seconds on the command line, or three steps on the page |
+| A class at once | 45 students open a new chapter with 3 H5P at the same moment: all 135 H5P shown |
+| Outages | Import killed on the server, browser closed during a step, several imports at once: the second run does the rest |
+| Security tests | Refused access for each role, wrong session key, damaged and hostile files, content types without the right to install them |
 
-The unit tests exercise the detection of every reference form (with awkward names such as
-`A & B` and `<b>Ann</b>`), the reading of the ZIP and the manifest, the dry run, both
-storage modes, the capability for installing content types, reuse in the content bank,
-and that a dry run writes nothing. These numbers do not replace a trial on your own site.
+Not tested: Moodle 5.0 to 5.2, other browsers than Chrome, exports from a real WordPress
+site, and other themes than Boost. There was no outside audit. These numbers do not replace
+a trial on your own site. How to repeat the tests: `docs/TEST_PLAN.md`.
 
 ## Documentation
 

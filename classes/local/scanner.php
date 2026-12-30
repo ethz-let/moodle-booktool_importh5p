@@ -114,12 +114,15 @@ class scanner {
     /**
      * Address of a source book in a form that can be compared.
      *
+     * A notice links to the chapter it comes from, so the part of the address below the book is cut off as well.
+     *
      * @param string $url any address below the book
      * @return string host and folder, without protocol, query and closing slash
      */
     public static function source(string $url): string {
         $url = trim(html_entity_decode($url, ENT_QUOTES | ENT_HTML5));
         $url = preg_replace(['~^[a-z]+:~i', '~^//~', '~[?#].*$~s', '~/wp-admin(/.*)?$~is'], '', $url);
+        $url = preg_replace('~/(?:chapter|part|front-matter|back-matter)/[^/]+/*$~i', '', $url);
         [$host, $path] = explode('/', $url . '/', 2);
         return rtrim(\core_text::strtolower($host) . '/' . $path, '/');
     }
