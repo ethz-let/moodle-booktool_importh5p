@@ -2,6 +2,7 @@
 
 # Import H5P into book
 
+[![Moodle Plugin CI](https://github.com/ethz-let/moodle-booktool_importh5p/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ethz-let/moodle-booktool_importh5p/actions/workflows/ci.yml?query=branch%3Amain)
 ![Moodle 4.5 to 5.3](https://img.shields.io/badge/Moodle-4.5%20to%205.3-f98012)
 ![PHP 8.1 or later](https://img.shields.io/badge/PHP-8.1%2B-777bb4)
 ![License: GPL v3 or later](https://img.shields.io/badge/license-GPL%20v3%2B-blue)
