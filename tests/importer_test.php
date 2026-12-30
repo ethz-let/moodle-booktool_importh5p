@@ -16,12 +16,14 @@
 
 namespace booktool_importh5p;
 
+use booktool_importh5p\local\bank;
 use booktool_importh5p\local\importer;
 use booktool_importh5p\local\package;
 use booktool_importh5p\local\plan;
 use booktool_importh5p\local\planner;
 use booktool_importh5p\local\status;
 use booktool_importh5p\local\target;
+use booktool_importh5p\output\report;
 
 #[\PHPUnit\Framework\Attributes\CoversClass(\booktool_importh5p\local\importer::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\booktool_importh5p\local\bank::class)]
@@ -163,10 +165,99 @@ final class importer_test extends \advanced_testcase {
         $second = $this->generator->book($this->course, ['[h5p id="1"]']);
         $this->import($first, $files);
         $before = $this->texts($first);
-        $this->assertSame([], $this->import($first, $files)->places);
+        $repeated = $this->import($first, $files);
+        $this->assertSame([], $repeated->places);
+        // The chapter shows the file, so it is not one that nobody asks for.
+        $this->assertSame([], $repeated->unused);
         $this->assertSame($before, $this->texts($first));
         $this->assertSame(1, $this->import($second, $files)->done());
         $this->assertSame(1, $DB->count_records('contentbank_content'));
+    }
+
+    /**
+     * Nothing is left to unpack for the first visitors, who may be a whole class.
+     *
+     * @dataProvider unpacked
+     * @param string $storage where to store the files
+     */
+    public function test_unpacked(string $storage): void {
+        global $DB;
+        $cm = $this->generator->book($this->course, ['[h5p id="1"] [h5p id="1"]', '[h5p id="1"]']);
+        $this->import($cm, ['1.h5p' => $this->generator->h5p('One')], $storage);
+        // One for each file of a chapter, also when it refers to the content bank.
+        $this->assertSame(2, $DB->count_records('h5p'));
+        $chapterid = $DB->get_field('book_chapters', 'id', ['bookid' => $cm->instance, 'pagenum' => 2]);
+        $context = \context_module::instance($cm->id);
+        $url = \moodle_url::make_pluginfile_url($context->id, 'mod_book', 'chapter', $chapterid, '/', 'one-1.h5p');
+        [, $h5p] = \core_h5p\api::get_content_from_pluginfile_url($url->out(false), true, true);
+        $this->assertNotEmpty($h5p->filtered);
+        $exports = get_file_storage()->get_area_files(\context_system::instance()->id, 'core_h5p', 'export', 0, 'id', false);
+        $this->assertCount(2, $exports);
+    }
+
+    /**
+     * Data for test_unpacked.
+     *
+     * @return array[]
+     */
+    public static function unpacked(): array {
+        return ['content bank' => [target::BANK], 'copies' => [target::CHAPTER]];
+    }
+
+    /**
+     * An import in steps does one chapter at least, and the next dry run knows where to go on.
+     */
+    public function test_steps(): void {
+        $files = ['1.h5p' => $this->generator->h5p('One'), '2.h5p' => $this->generator->h5p('Two')];
+        $cm = $this->generator->book($this->course, ['[h5p id="1"]', '[h5p id="9"]', '[h5p id="2"]', '[h5p id="1"]']);
+        $package = new package($this->generator->zip($files));
+        $target = new target($cm);
+        $seen = [];
+        $rest = 3;
+        $plan = (new planner($package, $target))->plan();
+        $this->assertSame([], $plan->earlier);
+        $this->assertSame([], (new report($plan, ['import' => 1]))->notes());
+        while ($plan->ready()) {
+            $this->assertSame($rest--, $plan->ready());
+            $seen[] = $plan->chapters[$plan->next()]->pagenum;
+            // The time is over after the first chapter.
+            $done = (new importer($package, $target))->run($plan->fingerprint, fn() => sleep(1), 1);
+            $this->assertSame(1, $done->done());
+            $plan = (new planner($package, $target))->plan();
+        }
+        $this->assertEquals([1, 3, 4], $seen);
+        $this->assertSame([1, 1, 1], array_values($plan->earlier));
+        $this->assertNull($plan->next());
+        $this->assertSame(1, $plan->open());
+        $notes = (new report($plan, ['import' => 1]))->notes();
+        $this->assertCount(1, $notes);
+        $this->assertStringContainsString('Imported earlier: 3 H5P of this ZIP file in 3 chapters', $notes[0]);
+    }
+
+    /**
+     * A file that another import has added meanwhile is not added again.
+     */
+    public function test_added_meanwhile(): void {
+        global $DB, $USER;
+        $context = \context_course::instance($this->course->id);
+        $file = get_file_storage()->create_file_from_string([
+            'contextid' => $context->id, 'component' => 'booktool_importh5p', 'filearea' => 'import', 'itemid' => 0,
+            'filepath' => '/', 'filename' => 'one-1.h5p', 'userid' => $USER->id,
+        ], $this->generator->h5p('One'));
+        $first = bank::add($context, $file, 'One');
+        $this->assertEquals($first->get_id(), bank::add($context, $file, 'One')->get_id());
+        $this->assertSame(1, $DB->count_records('contentbank_content'));
+    }
+
+    /**
+     * What the import has installed is no longer named as missing.
+     */
+    public function test_installed_types_are_not_missing(): void {
+        $this->setAdminUser();
+        $cm = $this->generator->book($this->course, ['[h5p id="1"]']);
+        $plan = $this->import($cm, ['1.h5p' => $this->generator->h5p('One', 'H5P.New')]);
+        $this->assertSame(1, $plan->done());
+        $this->assertSame([], $plan->missingtypes);
     }
 
     /**
@@ -205,7 +296,10 @@ final class importer_test extends \advanced_testcase {
      * A file that Moodle refuses stays out, the others are imported.
      */
     public function test_refused_file(): void {
+        global $SESSION;
         $cm = $this->generator->book($this->course, ['[h5p id="1"] [h5p id="2"]']);
+        // Moodle collects messages about files in the session, and the page has closed it by then.
+        $messages = serialize($SESSION->core_h5p_messages ?? null);
         $plan = $this->import($cm, [
             '1.h5p' => $this->generator->h5p('Bad', 'H5P.Test', ['content/evil.php' => '<?php']),
             '2.h5p' => $this->generator->h5p('Good'),
@@ -214,6 +308,7 @@ final class importer_test extends \advanced_testcase {
         $this->assertNotSame('', $plan->places[0]->detail);
         $this->assertStringStartsWith('[h5p id="1"] <span', $this->texts($cm)[0]);
         $this->assertCount(1, $this->files($cm));
+        $this->assertSame($messages, serialize($SESSION->core_h5p_messages ?? null));
     }
 
     /**

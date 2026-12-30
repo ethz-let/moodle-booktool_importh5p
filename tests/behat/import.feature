@@ -50,6 +50,13 @@ Feature: Bring exported H5P back into the chapters of a book
     Then I should see "Import finished"
     And I should see "Imported" in the "The cell" "table_row"
     And I should see "File is missing" in the "The tissue" "table_row"
+    # The same ZIP file again shows how far the import came.
+    And I am on the "Cell atlas" "book activity" page
+    And I navigate to "Import H5P" in current page administration
+    And I upload "mod/book/tool/importh5p/tests/fixtures/atlas.zip" file to "ZIP file with the H5P files" filemanager
+    And I press "Start dry run"
+    And I should see "Imported earlier: 1 H5P of this ZIP file in 1 chapters. The last of these chapters: The cell"
+    And I should not see "The import goes on with"
     And I am on the "Cell atlas" "book activity" page logged in as ben
     And I should see "Look closely."
     And I should not see "[h5p"

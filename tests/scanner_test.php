@@ -124,11 +124,14 @@ final class scanner_test extends \basic_testcase {
             'books.example.org/bio/',
             '//books.example.org/bio/?p=3#h5p-2',
             'https://books.example.org/bio/wp-admin/admin-ajax.php?action=h5p_embed&amp;id=4',
+            'https://books.example.org/bio/chapter/cells/#h5p-4',
+            'https://books.example.org/bio/front-matter/about-this-book#h5p-4',
         ];
         foreach ($same as $url) {
             $this->assertSame('books.example.org/bio', scanner::source($url));
         }
         $this->assertSame('books.example.org', scanner::source('https://books.example.org'));
+        $this->assertSame('books.example.org/part', scanner::source('https://books.example.org/part/chapter/cells/'));
         $this->assertNotSame(scanner::source('https://a.example.org/x'), scanner::source('https://a.example.org/y'));
     }
 

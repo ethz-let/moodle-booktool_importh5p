@@ -30,18 +30,59 @@ use booktool_importh5p\local\status;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class report implements \renderable, \templatable {
+    /** @var int seconds after which the page stops and offers to go on */
+    public const STEP = 20;
+    /** @var int number of places from which on the command line is the better way, about the work of one step */
+    public const LARGE = 200;
+
     /**
      * Constructor.
      *
      * @param plan $plan what will be done, or was done
      * @param array $form hidden fields of the button that starts the import, empty after the import
+     * @param bool $paused whether a step of the import has just ended and others follow
      */
     public function __construct(
         /** @var plan what will be done, or was done */
         private readonly plan $plan,
         /** @var array hidden fields of the button that starts the import, empty after the import */
         private readonly array $form = [],
+        /** @var bool whether a step of the import has just ended and others follow */
+        private readonly bool $paused = false,
     ) {
+    }
+
+    /**
+     * Title of a chapter as plain text.
+     *
+     * @param int $id chapter
+     * @return string
+     */
+    private function chapter(int $id): string {
+        $options = ['context' => $this->plan->target->context, 'escape' => false];
+        return format_string($this->plan->chapters[$id]->title, true, $options);
+    }
+
+    /**
+     * How far an earlier import came, where the next one goes on, and when the command line is the better way.
+     *
+     * @return string[]
+     */
+    public function notes(): array {
+        $notes = [];
+        $earlier = $this->plan->earlier;
+        if ($earlier) {
+            $notes[] = get_string('note:earlier', 'booktool_importh5p', [
+                'files' => array_sum($earlier),
+                'chapters' => count($earlier),
+                'last' => $this->chapter(array_key_last($earlier)),
+            ]);
+        }
+        $next = $this->form ? $this->plan->next() : null;
+        if ($earlier && $next) {
+            $notes[] = get_string('note:next', 'booktool_importh5p', $this->chapter($next));
+        }
+        return $notes;
     }
 
     /**
@@ -52,10 +93,9 @@ class report implements \renderable, \templatable {
     public function rows(): array {
         $rows = [];
         foreach ($this->plan->places as $place) {
-            $chapter = $this->plan->chapters[$place->chapterid];
             $rows[] = [
                 'chapterid' => $place->chapterid,
-                'chapter' => format_string($chapter->title, true, ['context' => $this->plan->target->context, 'escape' => false]),
+                'chapter' => $this->chapter($place->chapterid),
                 'h5p' => $place->marker->name(),
                 'title' => $place->item->title ?? '',
                 'type' => $place->item->type ?? '',
@@ -123,7 +163,10 @@ class report implements \renderable, \templatable {
     public function export_for_template(\renderer_base $output): array {
         $rows = [];
         $last = 0;
-        foreach ($this->rows() as $row) {
+        $all = $this->rows();
+        // In a long book the few places that need somebody would be lost between the others.
+        usort($all, fn(array $a, array $b): int => status::from($b['status'])->open() <=> status::from($a['status'])->open());
+        foreach ($all as $row) {
             $status = status::from($row['status']);
             $row['first'] = $row['chapterid'] !== $last;
             $row['good'] = !$status->open();
@@ -139,10 +182,16 @@ class report implements \renderable, \templatable {
             $fields[] = ['name' => $name, 'value' => $value];
         }
         return [
-            'dryrun' => (bool) $this->form,
+            'dryrun' => $this->form && !$this->paused,
+            'paused' => $this->paused,
+            'result' => !$this->form,
+            'notes' => $this->notes(),
+            'large' => $this->form && $this->plan->ready() > self::LARGE,
+            'cmid' => $this->plan->target->cm->id,
             'figures' => $this->figures(),
             'warnings' => $this->plan->warnings,
             'hasrows' => (bool) $rows,
+            'nothingleft' => !$rows && $this->plan->earlier,
             'rows' => $rows,
             'hastypes' => (bool) $this->plan->missingtypes,
             'types' => $this->plan->missingtypes,

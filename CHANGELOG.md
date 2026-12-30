@@ -6,6 +6,33 @@ Moodle release numbering in `version.php`.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-30
+
+### Added
+- The page imports in steps of about 20 seconds, so that a web server does not give up on
+  a large book. After each step it shows what is done and offers to go on.
+- The dry run shows how far an earlier import came and with which chapter the next one
+  goes on, also after a crash or a closed browser.
+- The page recommends the command line for large imports and names the number the script
+  needs. The script shows its progress in text format.
+- Scripts in `tests/trial` that create the data of the trial in `docs/TEST_PLAN.md`.
+
+### Changed
+- H5P files are unpacked during the import instead of at the first visit. When a whole
+  class opened a new chapter at once, Moodle showed an error to some of them.
+- Places that need attention come first in the report, and the buttons are above it.
+- An import no longer blocks the other windows of the same person.
+
+### Fixed
+- Pressbooks notices from several chapters of one book were taken for several source
+  books, and most of them were not imported.
+- The dry run no longer unpacks files of the content bank, which wrote to the database.
+- Imports into several books of a course at the same time could add a file to the content
+  bank more than once, or stop with an error.
+- Content types that the import has just installed were still listed as missing.
+- Files that a chapter shows already were listed as files that no chapter asks for.
+- JSON and CSV output stay valid when developer messages are switched on.
+
 ## [0.9.0] - 2026-12-27
 
 First public pre-release.
@@ -26,5 +53,6 @@ First public pre-release.
 - Capability `booktool/importh5p:import`, privacy provider (stores no personal
   data), and English language strings.
 
-[Unreleased]: https://github.com/ethz-let/moodle-booktool_importh5p/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/ethz-let/moodle-booktool_importh5p/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/ethz-let/moodle-booktool_importh5p/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/ethz-let/moodle-booktool_importh5p/releases/tag/v0.9.0

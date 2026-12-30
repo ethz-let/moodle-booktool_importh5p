@@ -24,6 +24,8 @@
  */
 
 define('CLI_SCRIPT', true);
+// Messages for developers go to the error output, so that CSV and JSON stay readable for programs.
+define('NO_DEBUG_DISPLAY', true);
 
 require(__DIR__ . '/../../../../../config.php');
 require_once($CFG->libdir . '/clilib.php');
@@ -79,6 +81,10 @@ if ($options['books']) {
     }
 }
 
+// To the error output, so that a list written to a file stays clean.
+$progress = $options['format'] !== 'text' ? null : function (int $done, int $all): void {
+    fwrite(STDERR, "  $done / $all" . PHP_EOL);
+};
 $exit = 0;
 $all = [];
 foreach ($books as [$cmid, $path, $source]) {
@@ -97,7 +103,7 @@ foreach ($books as [$cmid, $path, $source]) {
         $target = new target($cm, $options['storage'], $source);
         $plan = (new planner($package, $target))->plan();
         if ($options['execute']) {
-            $plan = (new importer($package, $target))->run($plan->fingerprint)
+            $plan = (new importer($package, $target))->run($plan->fingerprint, $progress)
                 ?? throw new moodle_exception('error:changed', 'booktool_importh5p');
         }
         $report = new report($plan, $options['execute'] ? [] : ['dryrun' => 1]);
@@ -106,6 +112,7 @@ foreach ($books as [$cmid, $path, $source]) {
             'cmid' => (int) $cm->id,
             'book' => $cm->name,
             'figures' => array_column($report->figures(), 'value', 'name'),
+            'notes' => $report->notes(),
             'warnings' => $plan->warnings,
             'missingtypes' => $plan->missingtypes,
             'places' => $report->rows(),

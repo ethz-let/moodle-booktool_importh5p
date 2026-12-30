@@ -28,22 +28,34 @@ class bank {
     /**
      * Files the current person can see there, by hash.
      *
+     * The rule is the one of the content bank. Its own is_view_allowed() cannot be asked, because for H5P it unpacks
+     * the file, and a dry run must not write.
+     *
      * @param \context_course $context context of the course
+     * @param string[] $hashes hashes to look for
      * @return int[] id of the content by hash of its file
      */
-    public static function files(\context_course $context): array {
-        global $DB;
-        $sql = "SELECT f.id AS fileid, f.contenthash, c.id
+    public static function files(\context_course $context, array $hashes): array {
+        global $DB, $USER;
+        if (!$hashes) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_unique($hashes), SQL_PARAMS_NAMED);
+        $sql = "SELECT f.id AS fileid, f.contenthash, c.id, c.visibility, c.usercreated
                   FROM {files} f
                   JOIN {contentbank_content} c ON c.id = f.itemid AND c.contextid = f.contextid
                  WHERE f.contextid = :context AND f.component = 'contentbank' AND f.filearea = 'public'
                        AND f.filename <> '.' AND c.contenttype = 'contenttype_h5p'
-              ORDER BY c.id DESC";
+                       AND f.contenthash $insql
+              ORDER BY c.id";
         $files = [];
-        $contentbank = new \core_contentbank\contentbank();
-        foreach ($DB->get_records_sql($sql, ['context' => $context->id]) as $row) {
-            if ($contentbank->get_content_from_id((int) $row->id)->is_view_allowed()) {
-                // The oldest one wins, so that a second run takes the same.
+        $unlisted = has_capability('moodle/contentbank:viewunlistedcontent', $context);
+        $shown = (bool) get_user_preferences('core_contentbank_displayunlisted', 1);
+        foreach ($DB->get_records_sql($sql, $params + ['context' => $context->id]) as $row) {
+            // The oldest one wins, so that a second run takes the same.
+            $public = (int) $row->visibility === \core_contentbank\content::VISIBILITY_PUBLIC;
+            $visible = $public || ($shown && ($unlisted || (int) $row->usercreated === (int) $USER->id));
+            if ($visible && !isset($files[$row->contenthash])) {
                 $files[$row->contenthash] = (int) $row->id;
             }
         }
@@ -51,7 +63,7 @@ class bank {
     }
 
     /**
-     * Adds a file.
+     * Adds a file, unless somebody else has added the same one since the plan was made.
      *
      * @param \context_course $context context of the course
      * @param \stored_file $file checked by Moodle on the way
@@ -60,11 +72,24 @@ class bank {
      */
     public static function add(\context_course $context, \stored_file $file, string $title): \stored_file {
         global $USER;
-        $content = (new \core_contentbank\contentbank())->create_content_from_file($context, (int) $USER->id, $file);
-        if ($title !== '') {
-            $content->set_name($title);
+        // Imports into several books of a course can run at once. Without the lock the worst is a second copy.
+        $lock = \core\lock\lock_config::get_lock_factory('booktool_importh5p')->get_lock('bank' . $context->id, 60);
+        try {
+            $hash = $file->get_contenthash();
+            $present = self::files($context, [$hash]);
+            if ($present) {
+                return self::file($present[$hash]);
+            }
+            $content = (new \core_contentbank\contentbank())->create_content_from_file($context, (int) $USER->id, $file);
+            if ($title !== '') {
+                $content->set_name($title);
+            }
+            return $content->get_file();
+        } finally {
+            if ($lock) {
+                $lock->release();
+            }
         }
-        return $content->get_file();
     }
 
     /**

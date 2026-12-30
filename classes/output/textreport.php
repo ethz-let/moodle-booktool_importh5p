@@ -40,6 +40,9 @@ class textreport {
         foreach ($book['figures'] as $name => $value) {
             mtrace("  $name: $value");
         }
+        foreach ($book['notes'] as $note) {
+            mtrace("  $note");
+        }
         foreach ($book['warnings'] as $warning) {
             mtrace("  ! $warning");
         }

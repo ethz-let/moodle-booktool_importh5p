@@ -33,7 +33,8 @@ by the standard Display H5P filter.
   chapter that needs it) or as a copy in each chapter.
 - Only a user allowed to manage H5P content types can install a new content type during
   an import; others are told, and the rest of the import still runs.
-- Can be run from the command line for a bulk migration.
+- Works in short steps in the browser and shows with which chapter an interrupted import
+  goes on. Large books and many books at once can be imported on the command line.
 
 ### Roles and permissions
 

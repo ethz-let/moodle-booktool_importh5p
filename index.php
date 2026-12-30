@@ -96,9 +96,17 @@ if ($data) {
         $package = new package($path);
         $target = new target($cm->get_course_module_record(), $data->storage, $data->source);
         $plan = null;
+        $paused = false;
         if ($import) {
-            $plan = (new importer($package, $target))->run(required_param('fingerprint', PARAM_ALPHANUM));
-            if ($plan) {
+            // Meanwhile the person can go on in other windows.
+            \core\session\manager::write_close();
+            // Web servers give up on long requests, often after a minute. So the page works in steps.
+            $fingerprint = required_param('fingerprint', PARAM_ALPHANUM);
+            $plan = (new importer($package, $target))->run($fingerprint, null, report::STEP);
+            if ($plan?->ready()) {
+                $paused = true;
+                $plan = null;
+            } else if ($plan) {
                 $report = new report($plan);
             } else {
                 $message = get_string('error:changed', 'booktool_importh5p');
@@ -114,7 +122,7 @@ if ($data) {
                 'source' => $data->source,
                 'fingerprint' => $plan->fingerprint,
                 'sesskey' => sesskey(),
-            ]);
+            ], $paused);
         }
     } catch (moodle_exception $e) {
         if ($e->module !== 'booktool_importh5p') {
@@ -133,6 +141,7 @@ if ($report) {
     echo $OUTPUT->render_from_template('booktool_importh5p/report', $report->export_for_template($OUTPUT));
 } else {
     echo html_writer::tag('p', get_string('intro', 'booktool_importh5p'));
+    echo html_writer::tag('p', get_string('intro:large', 'booktool_importh5p', $cm->id));
     $form->display();
 }
 echo $OUTPUT->footer();

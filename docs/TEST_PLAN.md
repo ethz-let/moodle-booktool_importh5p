@@ -85,6 +85,16 @@ Full cases, by workflow:
 - [ ] TP-19 Command line: run `cli/import.php` without `--execute` (report only), then
       with it, then `--format=json` and `--format=csv`. The CSV does not let a title
       starting with `=` become a formula.
+- [ ] TP-21 Pressbooks notices: a book whose notices link to several chapters of the same
+      source book. They count as one source, and none is marked "from another source book".
+- [ ] TP-22 Large book: with more than 200 places to fill, the dry run recommends the
+      command line and names the number of the book. The import stops after about 20 seconds
+      with "Not finished yet", the last finished chapter and the next one. Go on with the
+      button until "Import finished".
+- [ ] TP-23 Start the import and use another window of the same person meanwhile. It is not
+      blocked. Open another H5P afterwards: no messages about the import appear there.
+- [ ] TP-24 Command line with developer debugging switched on: the output of
+      `--format=json` is valid JSON, also at the second run of the same import.
 - [ ] TP-20 Backup the course, restore it, and confirm the imported H5P still renders in
       the restored book.
 
@@ -95,6 +105,19 @@ Failures and access:
 - [ ] TP-31 A non-editing teacher and a student cannot reach the import page (direct URL
       is refused).
 - [ ] TP-32 Submit the import without a valid session key: it is refused.
+
+- [ ] TP-33 Close the browser during a step. Start again at once: the page says that another
+      import is running, or shows the dry run after the step has ended. It names the
+      chapter to go on with, and the import finishes.
+- [ ] TP-34 Kill a command line import (`kill -9`) after some chapters. The finished
+      chapters show their H5P, the others are unchanged. The next run does the rest and
+      removes the temporary files.
+- [ ] TP-35 Start three imports into the same book at once. One imports, the others say that
+      another import is running.
+- [ ] TP-36 Start imports of the same ZIP into four books of a course at once. All books are
+      complete, and each file is in the content bank once.
+- [ ] TP-37 Start the same dry run with an H5P that is in the content bank and was never
+      opened. The table `h5p` has no new row.
 
 ## 4. Real trial at scale
 
@@ -110,6 +133,57 @@ On a site with realistic data:
   requests one chapter page makes and consider a full class opening the book at once.
 - Record size (chapters, references, file sizes), the time of a dry run and an import, and
   anything that had to be fixed.
+
+### Data
+
+`tests/trial/seed.php` creates the course, the people and the package. It refuses to run
+unless developer debugging is on, and it must only be used on a test site:
+
+    php mod/book/tool/importh5p/tests/trial/seed.php --out=/full/path --password=...
+
+| What | Size |
+|---|---|
+| People | 1 teacher and 1 non-editing teacher or more, 45 students, 4 separate groups |
+| Books | 3, each with 40 chapters and 120 places in all forms of reference; the last chapter is hidden |
+| Package | 110 H5P files of 8 content types made from the files Moodle uses for its own tests, some with a photo of several megabytes, about 90 MB |
+| Faults | 108 twice with different content, 111 damaged, 112 without a description, 113 missing |
+| Names | `<b>Ann</b>`, `Ann & Bob "quoted"`, `=1+1`, `p<0.05 & "n"`, Japanese, German, a very long title |
+
+### Steps
+
+- [ ] TP-40 Dry run of the first book: 120 places, all but the places of the four faults can
+      be imported, and the faults come first in the list.
+- [ ] TP-41 Import it into the content bank on the command line, the second book as copies.
+      Repeat both: nothing changes.
+- [ ] TP-42 Import the third book on the page as the teacher, with a double click on the
+      button. It is imported once.
+- [ ] TP-43 Read the book as a student: every H5P appears, no shortcode is left except for
+      the faults.
+- [ ] TP-44 A whole class opens a chapter nobody has seen yet. Every H5P has to appear:
+
+      php mod/book/tool/importh5p/tests/trial/class.php --cmid=... --chapter=25 \
+          --people=student%d-... --password=...
+
+- [ ] TP-45 Back up the course and restore it as a new one. All H5P appear in both.
+- [ ] TP-46 Look at the dry run, the pause between steps and the result at 390, 768, 1366
+      and 1920 pixels, in light and in dark mode.
+
+A trial is passed when no place is lost or filled twice, no page shows an error, and the
+dry run takes less than 5 seconds.
+
+### Figures
+
+Version 0.9.1, 30 December 2026, Docker on a laptop with 10 cores, Moodle 4.5 with MariaDB
+and Moodle 5.3 with PostgreSQL.
+
+| What | Moodle 4.5 | Moodle 5.3 |
+|---|---|---|
+| Dry run, 120 places, 100 MB | 0.8 s | 0.8 s |
+| Import of 116 places, content bank | 15 s | 16 s |
+| Import of 116 places, copies | 14 s | 14 s |
+| Import of 1,600 places in 200 chapters, command line | 45 s | 47 s |
+| Highest memory use, 1,000 files | 56 MB | 60 MB |
+| 45 students open a chapter with 3 H5P, slowest H5P | 3.1 s | 3.7 s |
 
 Longer write-ups of a single trial go into `docs/TEST_REPORT.md` and name the case numbers
 here.
