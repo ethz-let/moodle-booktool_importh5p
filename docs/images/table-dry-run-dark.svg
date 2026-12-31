@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 372" role="img" aria-labelledby="t">
+<title id="t">Results of the dry run. Ready: the file will be imported. File is missing: the ZIP has no file with this number, so export it again. Several files with this number: remove the wrong file from the ZIP. File is damaged: it is not a usable H5P file, so export it again. From another source book: import it with the ZIP file of that book and its address. Content type is missing: ask somebody who may install H5P content types to do the import.</title>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace">
+<rect x="2" y="16" width="896" height="352" fill="none" stroke="#6e7681" stroke-width="1.6"/>
+<rect x="16" y="4" width="88" height="24" fill="#0d1117"/>
+<text x="24" y="22" font-size="17" font-weight="700" fill="#e6edf3" text-anchor="start" xml:space="preserve">dry run</text>
+<text x="24" y="62" font-size="17" font-weight="700" fill="#5eead4" text-anchor="start" xml:space="preserve">result</text>
+<text x="394" y="62" font-size="17" font-weight="700" fill="#5eead4" text-anchor="start" xml:space="preserve">what to do</text>
+<path d="M24 78H876" fill="none" stroke="#6e7681" stroke-width="2" stroke-dasharray="2 6"/>
+<text x="24" y="104" font-size="17" font-weight="700" fill="#e6edf3" text-anchor="start" xml:space="preserve">Ready</text>
+<text x="394" y="104" font-size="17" font-weight="400" fill="#e6edf3" text-anchor="start" xml:space="preserve">nothing, the file will be imported</text>
+<path d="M24 118H876" fill="none" stroke="#6e7681" stroke-width="2" stroke-dasharray="2 6"/>
+<text x="24" y="144" font-size="17" font-weight="700" fill="#e6edf3" text-anchor="start" xml:space="preserve">File is missing</text>
+<text x="394" y="144" font-size="17" font-weight="400" fill="#e6edf3" text-anchor="start" xml:space="preserve">export the H5P again and add it to the ZIP</text>
+<path d="M24 158H876" fill="none" stroke="#6e7681" stroke-width="2" stroke-dasharray="2 6"/>
+<text x="24" y="184" font-size="17" font-weight="700" fill="#e6edf3" text-anchor="start" xml:space="preserve">Several files with this number</text>
+<text x="394" y="184" font-size="17" font-weight="400" fill="#e6edf3" text-anchor="start" xml:space="preserve">remove the wrong file from the ZIP</text>
+<path d="M24 198H876" fill="none" stroke="#6e7681" stroke-width="2" stroke-dasharray="2 6"/>
+<text x="24" y="224" font-size="17" font-weight="700" fill="#e6edf3" text-anchor="start" xml:space="preserve">File is damaged</text>
+<text x="394" y="224" font-size="17" font-weight="400" fill="#e6edf3" text-anchor="start" xml:space="preserve">export the H5P again</text>
+<path d="M24 238H876" fill="none" stroke="#6e7681" stroke-width="2" stroke-dasharray="2 6"/>
+<text x="24" y="264" font-size="17" font-weight="700" fill="#e6edf3" text-anchor="start" xml:space="preserve">From another source book</text>
+<text x="394" y="264" font-size="17" font-weight="400" fill="#e6edf3" text-anchor="start" xml:space="preserve">import it with the ZIP and the address</text>
+<text x="394" y="286" font-size="17" font-weight="400" fill="#e6edf3" text-anchor="start" xml:space="preserve">of that book</text>
+<path d="M24 300H876" fill="none" stroke="#6e7681" stroke-width="2" stroke-dasharray="2 6"/>
+<text x="24" y="326" font-size="17" font-weight="700" fill="#e6edf3" text-anchor="start" xml:space="preserve">Content type is missing</text>
+<text x="394" y="326" font-size="17" font-weight="400" fill="#e6edf3" text-anchor="start" xml:space="preserve">ask somebody who may install H5P content</text>
+<text x="394" y="348" font-size="17" font-weight="400" fill="#e6edf3" text-anchor="start" xml:space="preserve">types to do the import</text>
+</g>
+</svg>
